@@ -104,6 +104,18 @@
         <input type="text" id="fProduto" placeholder="Digite para buscar..." autocomplete="off" />
         <div id="produtoSuggestions" class="suggestions hidden"></div>
       </div>
+
+      <!-- ⭐ NOVO FILTRO: Status (FORA DE LINHA) — mesmo padrão do Categoria 3 -->
+      <div class="filter-item">
+        <label for="fStatus">Status</label>
+        <select id="fStatus">
+          <option value="">Todos</option>
+          <option value="FORA DE LINHA">Fora de Linha</option>
+          <option value="PENDENTE">Pendente</option>
+          <option value="SEM STATUS">Sem Status</option>
+        </select>
+      </div>
+
       <div class="filter-item">
         <label for="fCat2">Categoria N2</label>
         <select id="fCat2"></select>

@@ -3,7 +3,7 @@
    - Filtra em TEMPO REAL enquanto digita (com debounce)
    - Prioriza produtos que COMEÇAM com o termo
    - Depois os que CONTÊM o termo
-   - Clique na sugestão continua funcionando (opcional)
+   - ⭐ NOVO: filtro por Status (Fora de Linha / Pendente / Sem Status)
    ========================================================= */
 
 const Filters = (() => {
@@ -13,6 +13,7 @@ const Filters = (() => {
     meses: [],
     codigo: "",
     produto: "",
+    status: "",   // "" | "FORA DE LINHA" | "PENDENTE" | "SEM STATUS"
     cat2: "",
     cat3: "",
     cat4: "",
@@ -45,14 +46,13 @@ const Filters = (() => {
        3 = começa com o termo inteiro
   */
   function scoreMatch(text, query) {
-    if (!query) return 3; // sem filtro → tudo "bate"
+    if (!query) return 3;
     const t = norm(text);
     const q = norm(query);
     if (!t) return 0;
 
     if (t.startsWith(q)) return 3;
 
-    // começa com alguma palavra (ex: "cafe pilao" começa em "pilao")
     const words = t.split(/\s+/);
     for (const w of words) {
       if (w.startsWith(q)) return 2;
@@ -105,6 +105,14 @@ const Filters = (() => {
     });
   }
 
+  /* ---------- Status efetivo de uma linha ----------
+     Prioriza STATUS_SHEETS (vindo do Sheets), senão cai no STATUS_ORIG.
+  */
+  function getRowStatus(r) {
+    const st = (r && (r.STATUS_SHEETS || r.STATUS_ORIG)) || "";
+    return String(st).trim().toUpperCase();
+  }
+
   /* ---------- Aplica todos os filtros ---------- */
   function apply(rows) {
     const q = selected.produto;
@@ -113,8 +121,19 @@ const Filters = (() => {
       if (selected.meses.length && !selected.meses.includes(r.Mes)) return false;
       if (selected.codigo && !String(r.Codigo).includes(selected.codigo)) return false;
 
+      /* ⭐ Filtro de Status */
+      if (selected.status) {
+        const st = getRowStatus(r);
+        if (selected.status === "FORA DE LINHA") {
+          if (st !== "FORA DE LINHA") return false;
+        } else if (selected.status === "SEM STATUS") {
+          if (st !== "") return false;
+        } else if (selected.status === "PENDENTE") {
+          if (st === "FORA DE LINHA") return false;
+        }
+      }
+
       if (q) {
-        // 1º passa pelo scoring; se score=0, tenta fuzzy (typo)
         const s = scoreMatch(r.PRODUTOS, q);
         if (s === 0 && !fuzzyMatch(r.PRODUTOS, q)) return false;
       }
@@ -163,20 +182,16 @@ const Filters = (() => {
     const box = document.getElementById("produtoSuggestions");
     if (!input || !box) return;
 
-    // dispara filtro na tabela em tempo real (com debounce)
     const onChangeDebounced = debounce(() => onChange(), 180);
 
     input.addEventListener("input", () => {
       const q = input.value.trim();
       selected.produto = q;
 
-      // 1) atualiza tabela IMEDIATAMENTE (debounced)
       onChangeDebounced();
 
-      // 2) atualiza dropdown de sugestões
       if (!q) { box.classList.add("hidden"); return; }
 
-      // coleta produtos únicos com score
       const seen = new Set();
       const scored = [];
       for (let i = 0; i < allRows.length; i++) {
@@ -188,7 +203,6 @@ const Filters = (() => {
           scored.push({ p, s });
         }
       }
-      // fallback fuzzy só se nada bateu por score
       if (scored.length === 0) {
         for (let i = 0; i < allRows.length; i++) {
           const p = allRows[i].PRODUTOS;
@@ -200,7 +214,6 @@ const Filters = (() => {
         }
       }
 
-      // ordena: score desc, depois alfabético
       scored.sort((a, b) => b.s - a.s || a.p.localeCompare(b.p, "pt-BR"));
       const pool = scored.slice(0, 12).map(x => x.p);
 
@@ -212,7 +225,6 @@ const Filters = (() => {
       box.classList.remove("hidden");
     });
 
-    // clique na sugestão: preenche e força filtro exato
     box.addEventListener("click", (e) => {
       const item = e.target.closest(".suggestion-item");
       if (!item) return;
@@ -223,17 +235,14 @@ const Filters = (() => {
       onChange();
     });
 
-    // fecha ao clicar fora
     document.addEventListener("click", (e) => {
       if (!e.target.closest(".autocomplete-wrap")) box.classList.add("hidden");
     });
 
-    // ESC limpa
     input.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
         box.classList.add("hidden");
       }
-      // Enter força filtro exato com o que está digitado
       if (e.key === "Enter") {
         box.classList.add("hidden");
         selected.produto = input.value.trim();
@@ -268,6 +277,15 @@ const Filters = (() => {
       });
     }
 
+    /* ⭐ Status — listener */
+    const fStatus = document.getElementById("fStatus");
+    if (fStatus) {
+      fStatus.addEventListener("change", (e) => {
+        selected.status = e.target.value;
+        onChange();
+      });
+    }
+
     ["fCat2", "fCat3", "fCat4", "fForn"].forEach(id => {
       const el = document.getElementById(id);
       if (!el) return;
@@ -284,12 +302,23 @@ const Filters = (() => {
   }
 
   function clear() {
-    selected = { meses: [], codigo: "", produto: "", cat2: "", cat3: "", cat4: "", forn: "" };
+    selected = {
+      meses: [],
+      codigo: "",
+      produto: "",
+      status: "",
+      cat2: "",
+      cat3: "",
+      cat4: "",
+      forn: "",
+    };
     const fCodigo = document.getElementById("fCodigo");
     const fProduto = document.getElementById("fProduto");
     const fMes = document.getElementById("fMes");
+    const fStatus = document.getElementById("fStatus");
     if (fCodigo) fCodigo.value = "";
     if (fProduto) fProduto.value = "";
+    if (fStatus) fStatus.value = "";
     if (fMes) Array.from(fMes.options).forEach(o => (o.selected = false));
     rebuildCascade();
   }
